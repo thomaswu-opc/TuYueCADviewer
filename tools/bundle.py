@@ -77,7 +77,8 @@ def quick_start(version):
   图阅 CAD 采用 MIT 许可。「第三方」内含图阅许可、依赖声明和 acadrust 源包。
   转发时请完整保留。
 
-  本包未做运行验收。遇到自定义对象、代理缓存缺失或单位不明时，
+  本包未做运行验收。历史样图的读取结果和已知缺口见「帮助\CORPUS.md」。
+  遇到自定义对象、代理缓存缺失或单位不明时，
   请结合原图复核显示和测量结果，确认后再用于工程量或建模。
 """)
 
@@ -110,6 +111,7 @@ $job.ExitCode
   重新导出请换一个新的目录名，已有结果不会被覆盖。
 
   详细参数、Python 示例及 JSONL 字段见上一级「帮助\CLI.md」。
+  如有代理图形缺失、单位未知或图形为空，请查看「帮助\CORPUS.md」。
   同一帮助文件夹中有 cli-query.example.json 和 cli-mcp.example.json。
   接入 MCP 需把配置中的程序和图纸路径改为本机实际绝对路径。
   --mcp 模式通过标准输入输出等待客户端请求，请勿丢弃协议输出。
@@ -159,7 +161,7 @@ def third_party(gui, cli):
 
 def manuals(gui, cli, top):
     """Bundle the public user guides only. Keep all local links resolvable."""
-    guides = ["VIEWER.md", "T3.md", "ORBIT.md", "MCP.md", "CLI.md",
+    guides = ["VIEWER.md", "T3.md", "ORBIT.md", "MCP.md", "CLI.md", "CORPUS.md",
               "mcp.example.json", "cli-mcp.example.json", "cli-query.example.json",
               "codex.example.toml"]
     docs = {}

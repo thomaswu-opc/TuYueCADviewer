@@ -20,7 +20,7 @@ VERSION = tomllib.loads((PROJECT / "Cargo.toml").read_text("utf-8"))["package"][
 LOCK = tomllib.loads((PROJECT / "Cargo.lock").read_text("utf-8"))["package"]
 PACKAGES = [p for p in LOCK if p.get("source", "").startswith("registry+")]
 LEGAL = ["LICENSE", "THIRD_PARTY.md", "DEPENDENCIES.md"]
-USER_FILES = ["VIEWER.md", "CLI.md", "ORBIT.md", "T3.md", "MCP.md", "mcp.example.json",
+USER_FILES = ["VIEWER.md", "CLI.md", "CORPUS.md", "ORBIT.md", "T3.md", "MCP.md", "mcp.example.json",
               "codex.example.toml", "cli-query.example.json", "cli-mcp.example.json"]
 SOURCE = [".gitignore", ".gitattributes", ".cargo/config.toml", "README.md", "BUILDING.md",
           "CONTRIBUTING.md", "Cargo.toml", "Cargo.lock", "build.rs", "TuYue.ico",
