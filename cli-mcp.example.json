@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "tuyue-headless": {
+      "command": "C:\\Tools\\图阅CAD-3.4.0\\CLI\\图阅CAD-CLI.exe",
+      "args": [
+        "--mcp",
+        "--drawing",
+        "D:\\CAD\\原图.dwg"
+      ]
+    }
+  }
+}

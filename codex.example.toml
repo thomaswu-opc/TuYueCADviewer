@@ -1,0 +1,5 @@
+# 根据实际位置替换示例中的两个绝对路径。更推荐直接在图阅窗口中复制含指纹的配置。
+[mcp_servers.tuyue-cad]
+command = "C:\\Tools\\图阅CAD-3.4.0\\图阅CAD-Rust.exe"
+args = ["--mcp", "--drawing", "D:\\图纸\\示例.dwg"]
+tool_timeout_sec = 120

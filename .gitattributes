@@ -1,0 +1,12 @@
+* text=auto eol=lf
+*.ico binary
+*.png binary
+*.jpg binary
+*.zip binary
+*.crate binary
+*.rs text eol=lf
+*.toml text eol=lf
+*.md text eol=lf
+*.py text eol=lf
+*.rc text eol=lf
+*.manifest text eol=lf

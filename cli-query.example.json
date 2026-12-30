@@ -1,0 +1,8 @@
+[
+  {"name":"cad_open","arguments":{}},
+  {"name":"cad_layers","arguments":{"limit":40}},
+  {"name":"cad_entities","arguments":{"includeHidden":true,"limit":20}},
+  {"name":"cad_proxy_report","arguments":{"status":"issues","limit":50}},
+  {"name":"cad_model3d","arguments":{"mode":"instances","includeHidden":true,"limit":40}},
+  {"name":"cad_model3d","arguments":{"mode":"objects","includeHidden":true,"limit":40}}
+]
