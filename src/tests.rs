@@ -184,3 +184,133 @@ fn sidecar() {
     assert!(d.journal.load(&d.s, &f).is_err());
     std::fs::remove_file(f).unwrap();
 }
+fn hatch_shape(hatch: acadrust::entities::hatch::Hatch) -> Shape {
+    let meta = Meta {
+        id: "h".into(),
+        ..Meta::default()
+    };
+    crate::reader::entity(
+        &acadrust::EntityType::Hatch(Box::new(hatch)),
+        &meta,
+        Frame::id(),
+    )
+    .unwrap()
+}
+fn hatch_ring(shape: &Shape) -> &Track {
+    assert_eq!(shape.paths.len(), 1, "boundary must stay a single ring");
+    let track = &shape.paths[0];
+    assert!(track.closed, "boundary must close");
+    track
+}
+// acadrust stores clockwise hatch edges with mirrored angles: the stored
+// 30° → 150° clockwise edge is really the -30° → -150° arc, so it must meet
+// the chord at both ends instead of jumping to the mirrored (upper) side.
+#[test]
+fn hatch_clockwise_arc_edge_closes_boundary() {
+    use acadrust::{
+        Vector2,
+        entities::hatch::{BoundaryEdge, BoundaryPath, CircularArcEdge, Hatch, LineEdge},
+    };
+    let r = 100.;
+    let (a0, a1) = ((-30f64).to_radians(), (-150f64).to_radians());
+    let start = Vector2::new(r * a0.cos(), r * a0.sin());
+    let end = Vector2::new(r * a1.cos(), r * a1.sin());
+    let mut path = BoundaryPath::new();
+    path.add_edge(BoundaryEdge::Line(LineEdge {
+        start: end,
+        end: start,
+    }));
+    path.add_edge(BoundaryEdge::CircularArc(CircularArcEdge {
+        center: Vector2::new(0., 0.),
+        radius: r,
+        start_angle: -a0,
+        end_angle: -a1,
+        counter_clockwise: false,
+    }));
+    let mut hatch = Hatch::solid();
+    hatch.paths.push(path);
+    let shape = hatch_shape(hatch);
+    assert!(!shape.hatch_uncertain);
+    let b = hatch_ring(&shape).bounds();
+    assert!(
+        (b.lo.y + r).abs() < 1e-6,
+        "arc must dip to -{r}: {:?}",
+        b.lo
+    );
+    assert!(b.hi.y <= 1e-6, "arc must stay below the chord: {:?}", b.hi);
+}
+#[test]
+fn hatch_counter_clockwise_arc_edge_closes_boundary() {
+    use acadrust::{
+        Vector2,
+        entities::hatch::{BoundaryEdge, BoundaryPath, CircularArcEdge, Hatch, LineEdge},
+    };
+    let r = 100.;
+    let (a0, a1) = (30f64.to_radians(), 150f64.to_radians());
+    let start = Vector2::new(r * a0.cos(), r * a0.sin());
+    let end = Vector2::new(r * a1.cos(), r * a1.sin());
+    let mut path = BoundaryPath::new();
+    path.add_edge(BoundaryEdge::Line(LineEdge {
+        start: end,
+        end: start,
+    }));
+    path.add_edge(BoundaryEdge::CircularArc(CircularArcEdge {
+        center: Vector2::new(0., 0.),
+        radius: r,
+        start_angle: a0,
+        end_angle: a1,
+        counter_clockwise: true,
+    }));
+    let mut hatch = Hatch::solid();
+    hatch.paths.push(path);
+    let shape = hatch_shape(hatch);
+    assert!(!shape.hatch_uncertain);
+    let b = hatch_ring(&shape).bounds();
+    assert!(
+        (b.hi.y - r).abs() < 1e-6,
+        "arc must rise to {r}: {:?}",
+        b.hi
+    );
+    assert!(
+        (b.lo.y - 50.).abs() < 1e-6,
+        "chord sits at y=50: {:?}",
+        b.lo
+    );
+}
+#[test]
+fn hatch_clockwise_elliptic_arc_edge_closes_boundary() {
+    use acadrust::{
+        Vector2,
+        entities::hatch::{BoundaryEdge, BoundaryPath, EllipticArcEdge, Hatch, LineEdge},
+    };
+    let (a, b) = (200., 100.);
+    let (t0, t1) = ((-45f64).to_radians(), (-135f64).to_radians());
+    let at = |t: f64| Vector2::new(a * t.cos(), b * t.sin());
+    let mut path = BoundaryPath::new();
+    path.add_edge(BoundaryEdge::Line(LineEdge {
+        start: at(t1),
+        end: at(t0),
+    }));
+    path.add_edge(BoundaryEdge::EllipticArc(EllipticArcEdge {
+        center: Vector2::new(0., 0.),
+        major_axis_endpoint: Vector2::new(a, 0.),
+        minor_axis_ratio: b / a,
+        start_angle: -t0,
+        end_angle: -t1,
+        counter_clockwise: false,
+    }));
+    let mut hatch = Hatch::solid();
+    hatch.paths.push(path);
+    let shape = hatch_shape(hatch);
+    let bounds = hatch_ring(&shape).bounds();
+    assert!(
+        bounds.lo.y < -95.,
+        "arc must bend below the chord: {:?}",
+        bounds.lo
+    );
+    assert!(
+        bounds.hi.y < -70.,
+        "arc must stay below the chord: {:?}",
+        bounds.hi
+    );
+}

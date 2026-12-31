@@ -672,6 +672,16 @@ pub fn poly(m: &Meta, kind: &str, f: Frame, knots: Vec<(V, f64)>, closed: bool) 
 pub fn round(m: &Meta, kind: &str, f: Frame, c: V, r: f64, start: f64, sweep: f64) -> Shape {
     Shape::ellipse(m, kind, f.pt(c), xy(f.x * r), xy(f.y * r), start, sweep)
 }
+/// acadrust stores clockwise hatch edges with mirrored angles: a clockwise edge
+/// from 90° to 270° is stored as 270° and 90°, so its geometry starts at
+/// `-start_angle`. Counter-clockwise edges keep the stored angles.
+fn hatch_edge_angles(start: f64, end: f64, counter_clockwise: bool) -> (f64, f64) {
+    if counter_clockwise {
+        (start, end)
+    } else {
+        (-start, -end)
+    }
+}
 pub fn sweep(a: f64, b: f64, ccw: bool) -> f64 {
     let sign = if ccw { 1. } else { -1. };
     let diff = ((b - a) * sign).rem_euclid(TAU);
@@ -930,29 +940,35 @@ pub(crate) fn entity(e: &E, m: &Meta, f: Frame) -> Option<Shape> {
                             s.paths.extend(sh.paths);
                             continue;
                         }
-                        HE::CircularArc(l) => round(
-                            m,
-                            "HATCH",
-                            b,
-                            v2(l.center),
-                            l.radius,
-                            l.start_angle,
-                            sweep(l.start_angle, l.end_angle, l.counter_clockwise),
-                        )
-                        .paths
-                        .remove(0),
+                        HE::CircularArc(l) => {
+                            let (start, end) =
+                                hatch_edge_angles(l.start_angle, l.end_angle, l.counter_clockwise);
+                            round(
+                                m,
+                                "HATCH",
+                                b,
+                                v2(l.center),
+                                l.radius,
+                                start,
+                                sweep(start, end, l.counter_clockwise),
+                            )
+                            .paths
+                            .remove(0)
+                        }
                         HE::EllipticArc(l) => {
                             s.approx = true;
                             let u = vec3(l.major_axis_endpoint.x, l.major_axis_endpoint.y, 0.);
                             let v = vec3(-u.y, u.x, 0.) * l.minor_axis_ratio;
+                            let (start, end) =
+                                hatch_edge_angles(l.start_angle, l.end_angle, l.counter_clockwise);
                             Shape::ellipse(
                                 m,
                                 "HATCH",
                                 b.pt(v2(l.center)),
                                 xy(b.dir(u)),
                                 xy(b.dir(v)),
-                                l.start_angle,
-                                sweep(l.start_angle, l.end_angle, l.counter_clockwise),
+                                start,
+                                sweep(start, end, l.counter_clockwise),
                             )
                             .paths
                             .remove(0)
