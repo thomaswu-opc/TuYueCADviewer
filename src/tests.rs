@@ -314,3 +314,148 @@ fn hatch_clockwise_elliptic_arc_edge_closes_boundary() {
         bounds.hi
     );
 }
+
+fn circular_hatch(start: f64, end: f64, radius: f64, frame: Frame) -> Shape {
+    use acadrust::{
+        Vector2,
+        entities::hatch::{BoundaryEdge, BoundaryPath, CircularArcEdge, Hatch},
+    };
+    let mut path = BoundaryPath::new();
+    path.add_edge(BoundaryEdge::CircularArc(CircularArcEdge {
+        center: Vector2::new(0., 0.),
+        radius,
+        start_angle: start,
+        end_angle: end,
+        counter_clockwise: false,
+    }));
+    let mut hatch = Hatch::solid();
+    hatch.paths.push(path);
+    crate::reader::entity(
+        &acadrust::EntityType::Hatch(Box::new(hatch)),
+        &Meta::default(),
+        frame,
+    )
+    .unwrap()
+}
+
+#[test]
+fn hatch_zero_span_does_not_create_a_disk() {
+    let mut shape = circular_hatch(0.7, 0.7, 1e6, Frame::id());
+    assert!(crate::quantity::apply_style(&mut shape, 0).is_err());
+    assert!(
+        shape.paths.is_empty(),
+        "invalid arc must not expand world bounds"
+    );
+}
+
+#[test]
+fn hatch_short_arc_does_not_become_a_full_turn() {
+    let shape = circular_hatch(0., 1e-12, 1e12, Frame::id());
+    assert_eq!(shape.paths.len(), 1);
+    assert!(!shape.paths[0].closed);
+    assert!(shape.paths[0].bounds().span() < 1.1);
+    // The same small sweep can wrap past 360 degrees in the stored angles.
+    let wrap = circular_hatch(TAU - 5e-13, 5e-13, 1e12, Frame::id());
+    assert_eq!(wrap.paths.len(), 1);
+    assert!(!wrap.paths[0].closed);
+    assert!(wrap.paths[0].bounds().span() < 1.1);
+}
+
+#[test]
+fn hatch_full_turn_preserves_orientation_and_nonuniform_approximation() {
+    let mut mirrored = Frame::id();
+    mirrored.x.x = -1.;
+    let circle = circular_hatch(0., TAU, 50., mirrored);
+    let ring = hatch_ring(&circle);
+    assert!(ring.knots.iter().all(|k| k.bulge > 0.));
+    close(measures(&ring.knots, true).1, PI * 2500.);
+    mirrored.y.y = 2.;
+    let ellipse = circular_hatch(0., TAU, 50., mirrored);
+    assert!(
+        ellipse.approx,
+        "sampled ellipse lost its approximation flag"
+    );
+    assert!(hatch_ring(&ellipse).knots.len() > 4);
+}
+
+#[test]
+fn hatch_rotated_clockwise_ellipse_crosses_zero_in_ocs() {
+    use acadrust::{
+        Vector2,
+        entities::hatch::{BoundaryEdge, BoundaryPath, EllipticArcEdge, Hatch, LineEdge},
+    };
+    let at = |t: f64| Vector2::new(10. - 20. * t.sin(), -3. + 80. * t.cos());
+    let mut path = BoundaryPath::new();
+    path.add_edge(BoundaryEdge::EllipticArc(EllipticArcEdge {
+        center: Vector2::new(10., -3.),
+        major_axis_endpoint: Vector2::new(0., 80.),
+        minor_axis_ratio: 0.25,
+        start_angle: TAU - 0.4,
+        end_angle: 0.4,
+        counter_clockwise: false,
+    }));
+    path.add_edge(BoundaryEdge::Line(LineEdge {
+        start: at(-0.4),
+        end: at(0.4),
+    }));
+    let mut hatch = Hatch::solid();
+    hatch.paths.push(path);
+    let mut s = hatch_shape(hatch);
+    crate::quantity::apply_style(&mut s, 0).unwrap();
+    let b = hatch_ring(&s).bounds();
+    assert!(b.lo.y > 70. && (b.hi.y - 77.).abs() < 0.05);
+}
+
+#[test]
+fn hatch_dxf_clockwise_arc_round_trips_through_reader_and_area() {
+    // DXF stores 270 -> 90 for the clockwise right half of the circle.
+    let dxf = concat!(
+        "0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1027\n0\nENDSEC\n",
+        "0\nSECTION\n2\nENTITIES\n0\nHATCH\n5\n10\n100\nAcDbEntity\n8\n0\n",
+        "100\nAcDbHatch\n10\n0\n20\n0\n30\n0\n210\n0\n220\n0\n230\n1\n",
+        "2\nSOLID\n70\n1\n71\n0\n91\n1\n92\n1\n93\n2\n",
+        "72\n2\n10\n0\n20\n0\n40\n100\n50\n270\n51\n90\n73\n0\n",
+        "72\n1\n10\n0\n20\n-100\n11\n0\n21\n100\n97\n0\n",
+        "75\n0\n76\n1\n98\n0\n0\nENDSEC\n0\nEOF\n"
+    );
+    let doc = acadrust::DxfReader::from_reader(std::io::Cursor::new(dxf.as_bytes()))
+        .unwrap()
+        .read_with_stats()
+        .unwrap()
+        .document;
+    let e = doc
+        .entities()
+        .find(|e| matches!(e, acadrust::EntityType::Hatch(_)))
+        .unwrap();
+    let mut shape = crate::reader::entity(e, &Meta::default(), Frame::id()).unwrap();
+    crate::quantity::apply_style(&mut shape, 0).unwrap();
+    let t = hatch_ring(&shape);
+    close(t.bounds().lo.x, 0.);
+    close(t.bounds().hi.x, 100.);
+    close(measures(&t.knots, true).1, PI * 5000.);
+}
+
+#[test]
+fn hatch_invalid_elliptic_arc_does_not_close_a_missing_inner_ring() {
+    use acadrust::{
+        Vector2,
+        entities::hatch::{BoundaryEdge, BoundaryPath, EllipticArcEdge, Hatch},
+    };
+    let mut h = Hatch::solid();
+    for ratio in [0.5, 0.] {
+        let mut path = BoundaryPath::new();
+        path.add_edge(BoundaryEdge::EllipticArc(EllipticArcEdge {
+            center: Vector2::new(0., 0.),
+            major_axis_endpoint: Vector2::new(20., 0.),
+            minor_axis_ratio: ratio,
+            start_angle: 0.,
+            end_angle: TAU,
+            counter_clockwise: false,
+        }));
+        h.paths.push(path);
+    }
+    let mut shape = hatch_shape(h);
+    assert_eq!(shape.paths.len(), 1);
+    assert!(shape.hatch_uncertain);
+    assert!(crate::quantity::apply_style(&mut shape, 0).is_err());
+}
